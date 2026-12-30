@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // CAMBIA el email por el tuyo
+    function admin() {
+      return request.auth != null && request.auth.token.email == 'CAMBIA_ESTO@ejemplo.com';
+    }
+    function blogVisible() {
+      let ruta = /databases/$(database)/documents/config/blog;
+      return !exists(ruta) || get(ruta).data.visible != false;
+    }
+    match /config/{id}   { allow read: if true; allow write: if admin(); }
+    match /posts/{id}    { allow read: if admin() || blogVisible(); allow write: if admin(); }
+    match /catalogo/{id} { allow read: if true; allow write: if admin(); }
+  }
+}

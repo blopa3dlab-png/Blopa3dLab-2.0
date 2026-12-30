@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin - Blopa3dLab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="componentes.js"></script>
+  <link rel="stylesheet" href="estilos.css" />
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="productos.js"></script>
+</head>
+<body class="bg-stone-50 text-stone-800">
+  <div id="login" class="login-contenedor">
+    <form id="loginForm" class="login-caja space-y-4">
+      <h1 class="login-titulo">Acceso administrador</h1>
+      <input type="email" id="email" placeholder="Email" required class="campo">
+      <input type="password" id="clave" placeholder="Contraseña" required class="campo">
+      <button class="boton-entrar">Entrar</button>
+    </form>
+  </div>
+  <div id="app" class="admin-contenedor hidden">
+    <div class="admin-barra"><a href="index.html" class="text-amber-600 hover:underline">← Inicio</a><button id="salir" class="boton-salir">Cerrar sesión</button></div>
+    <h1 class="admin-titulo">Panel de administración</h1>
+    <label class="flex items-center gap-3 mb-6 bg-white p-4 rounded-xl border border-stone-200">
+      <input type="checkbox" id="blogVisible" class="w-5 h-5 accent-amber-600" disabled> Mostrar el blog en la web
+    </label>
+    <details class="bg-white p-4 rounded-xl border border-stone-200 mb-6">
+      <summary class="cursor-pointer font-medium">Stock de colores (marcado = disponible)</summary>
+      <div id="stock" class="grid grid-cols-2 gap-2 mt-4"></div>
+    </details>
+    <div class="flex gap-2 mb-6">
+      <button data-tab="catalogo" class="px-5 py-2 rounded-full">Catálogo</button>
+      <button data-tab="posts" class="px-5 py-2 rounded-full">Blog</button>
+    </div>
+    <form id="form" class="formulario-post">
+      <h2 id="titulo" class="text-2xl font-light"></h2>
+      <div data-solo="catalogo" class="space-y-4">
+        <input id="nombre" placeholder="Nombre del producto" class="campo">
+        <label class="campo-etiqueta">Precio en € (opcional)<input id="precio" type="number" min="0" step="0.01" class="campo"></label>
+        <label class="campo-etiqueta">Descuento en % (opcional, ej. 20)<input id="descuento" type="number" min="0" max="99" class="campo"></label>
+        <label class="campo-etiqueta">Otra oferta (opcional, ej. 3x2)<input id="oferta" maxlength="30" class="campo"></label>
+        <label class="campo-etiqueta">Elecciones de color, separadas por comas (ej. Color  o  Base, Letras; vacío = ninguna)<input id="partes" class="campo"></label>
+        <label class="campo-etiqueta">Orden (menor sale antes)<input id="orden" type="number" class="campo"></label>
+      </div>
+      <input data-solo="posts" id="fecha" type="date" class="campo">
+      <textarea id="texto" rows="5" class="campo"></textarea>
+      <div>
+        <input id="fotos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="campo-archivo">
+        <p id="nota" class="ayuda"></p>
+        <div id="previa" class="vista-previa"></div>
+      </div>
+      <button id="guardar" class="boton-guardar">Guardar</button>
+      <button type="button" id="cancelar" class="boton-salir">Limpiar / cancelar edición</button>
+    </form>
+    <div class="mt-12">
+      <h2 class="lista-titulo">Publicado</h2>
+      <button id="importar" class="boton-entrar mb-4 hidden">Importar los 10 productos actuales</button>
+      <div id="lista" class="space-y-4"></div>
+    </div>
+  </div>
+  <script>
+    const ACTUALES = BASE.map(({ id, ...p }) => p);
+    const auth = firebase.auth(), db = firebase.firestore();
+    const $ = id => document.getElementById(id);
+    let tab = 'catalogo', docs = [], editando = null, imagenes = [];
+
+    async function api(campos) {
+      const datos = new FormData();
+      datos.append('token', await auth.currentUser.getIdToken());
+      Object.entries(campos).forEach(([k, v]) => datos.append(k, v));
+      const r = await fetch('api/imagenes.php', { method: 'POST', body: datos });
+      const j = await r.json().catch(() => ({ error: 'El servidor no respondió bien (' + r.status + ')' }));
+      if (!r.ok || j.error) throw new Error(j.error);
+      return j;
+    }
+
+    // Reduce las fotos a 1600 px antes de subirlas (los GIF se dejan igual)
+    async function reducir(f) {
+      if (f.type === 'image/gif') return f;
+      const img = await createImageBitmap(f);
+      const e = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const lienzo = Object.assign(document.createElement('canvas'), { width: img.width * e, height: img.height * e });
+      lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      return new Promise(ok => lienzo.toBlob(ok, 'image/webp', 0.85));
+    }
+
+    function verImagenes() {
+      $('previa').innerHTML = imagenes.map((i, n) => `<div><img src="${esc(i.data || i)}" class="previa-imagen"><button type="button" data-quitar="${n}" class="text-xs text-red-600">Quitar</button>${n ? ` <button type="button" data-principal="${n}" class="text-xs text-amber-600">Poner primera</button>` : ''}</div>`).join('');
+    }
+
+    function limpiar() {
+      $('form').reset(); $('partes').value = 'Color'; editando = null; imagenes = []; verImagenes();
+      $('fecha').value = new Date().toISOString().slice(0, 10);
+      const cat = tab === 'catalogo';
+      $('titulo').textContent = cat ? 'Nuevo producto' : 'Nuevo post';
+      $('texto').placeholder = cat ? 'Descripción (opcional)' : 'Texto del post';
+      $('nota').textContent = cat ? 'Puedes añadir varias fotos. La primera es la portada.' : 'Puedes elegir varias fotos.';
+      document.querySelectorAll('[data-solo]').forEach(x => x.classList.toggle('hidden', x.dataset.solo !== tab));
+      document.querySelectorAll('[data-tab]').forEach(x => { const s = x.dataset.tab === tab; x.classList.toggle('bg-stone-900', s); x.classList.toggle('text-white', s); });
+    }
+
+    async function cargar() {
+      const cat = tab === 'catalogo';
+      const s = await db.collection(tab).orderBy(cat ? 'orden' : 'date', cat ? 'asc' : 'desc').get();
+      docs = s.docs.map(d => ({ id: d.id, ...d.data() }));
+      $('importar').classList.toggle('hidden', !(cat && !docs.length));
+      $('lista').innerHTML = docs.map(d => `<div class="item-post">
+        <div class="item-imagenes">${(d.images || [d.image]).filter(Boolean).map(i => `<img src="${esc(i.data || i)}" class="item-miniatura">`).join('')}</div>
+        <p>${esc(d.nombre || d.date)}${d.precio ? ` · ${esc(d.precio)} €` : ''}${d.descuento ? ` · -${esc(d.descuento)}%` : ''}${d.oferta ? ` · ${esc(d.oferta)}` : ''}</p><p class="text-stone-500 text-sm">${esc((d.descripcion || d.content || '').slice(0, 100))}</p>
+        <button data-editar="${d.id}" class="text-amber-600 text-sm mr-4">Editar</button><button data-borrar="${d.id}" class="text-red-600 text-sm">Eliminar</button></div>`).join('') || '<p class="text-stone-400">Todavía no hay nada.</p>';
+    }
+
+    async function importar() {
+      const lote = db.batch();
+      ACTUALES.forEach((p, n) => lote.set(db.collection('catalogo').doc(), { ...p, orden: n + 1 }));
+      await lote.commit();
+    }
+
+    const avisar = e => alert('Error: ' + e.message);
+    const ajusteBlog = db.collection('config').doc('blog');
+    const ajusteColores = db.collection('config').doc('colores');
+    async function cargarStock() {
+      const agotados = (await ajusteColores.get()).data()?.agotados || [];
+      $('stock').innerHTML = COLORES.map(c => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" value="${c.nombre}" ${agotados.includes(c.nombre) ? '' : 'checked'}>
+        <span class="w-4 h-4 rounded-full border border-stone-300" style="background:${c.hex}"></span>${c.nombre}</label>`).join('');
+    }
+    $('stock').onchange = () => ajusteColores.set({ agotados: [...$('stock').querySelectorAll('input:not(:checked)')].map(x => x.value) }).catch(e => { avisar(e); cargarStock(); });
+    $('blogVisible').onchange = async () => {
+      const casilla = $('blogVisible');
+      casilla.disabled = true;
+      try { await ajusteBlog.set({ visible: casilla.checked }); }
+      catch (e) { casilla.checked = !casilla.checked; avisar(e); }
+      casilla.disabled = false;
+    };
+    auth.onAuthStateChanged(u => {
+      $('login').classList.toggle('hidden', !!u); $('app').classList.toggle('hidden', !u);
+      if (u) {
+        limpiar(); cargar().catch(avisar); cargarStock().catch(avisar);
+        ajusteBlog.get().then(d => {
+          $('blogVisible').checked = !d.exists || d.data().visible !== false;
+          $('blogVisible').disabled = false;
+        }).catch(avisar);
+      }
+    });
+    $('loginForm').onsubmit = e => { e.preventDefault(); auth.signInWithEmailAndPassword($('email').value, $('clave').value).catch(avisar); };
+    $('salir').onclick = () => auth.signOut();
+    $('cancelar').onclick = limpiar;
+    $('importar').onclick = () => importar().then(cargar).catch(avisar);
+
+    $('fotos').onchange = async () => {
+      $('guardar').disabled = true; $('guardar').textContent = 'Subiendo fotos...';
+      try {
+        for (const f of $('fotos').files) imagenes.push((await api({ imagen: await reducir(f) })).ruta);
+      } catch (e) { avisar(e); }
+      $('fotos').value = ''; verImagenes();
+      $('guardar').disabled = false; $('guardar').textContent = 'Guardar';
+    };
+
+    $('form').onsubmit = async e => {
+      e.preventDefault();
+      const cat = tab === 'catalogo';
+      if (cat && (!$('nombre').value.trim() || !imagenes.length)) return alert('Pon un nombre y al menos una foto.');
+      if (!cat && (!$('fecha').value || !$('texto').value.trim())) return alert('Pon fecha y texto.');
+      $('guardar').disabled = true;
+      try {
+        // Evita que el primer producto nuevo oculte los que ya se ven en la web
+        if (cat && !docs.length) await importar();
+        const datos = cat
+          ? { nombre: $('nombre').value.trim(), partes: $('partes').value.trim(), descripcion: $('texto').value.trim(), orden: Number($('orden').value) || Date.now(), precio: Number($('precio').value) || 0, descuento: Number($('descuento').value) || 0, oferta: $('oferta').value.trim(), images: imagenes }
+          : { date: $('fecha').value, content: $('texto').value.trim(), images: imagenes };
+        const col = db.collection(tab);
+        await (editando ? col.doc(editando).update(datos) : col.add(datos));
+        limpiar(); await cargar();
+      } catch (err) { avisar(err); }
+      $('guardar').disabled = false;
+    };
+
+    document.addEventListener('click', async e => {
+      const d = e.target.dataset;
+      try {
+        if (d.tab) { tab = d.tab; limpiar(); await cargar(); }
+        if (d.principal) { imagenes.unshift(...imagenes.splice(d.principal, 1)); verImagenes(); }
+        if (d.quitar) { imagenes.splice(d.quitar, 1); verImagenes(); }
+        if (d.editar) {
+          const original = docs.find(i => i.id === d.editar);
+          const x = tab === 'catalogo' ? completar(original) : original;
+          limpiar(); editando = x.id; imagenes = [...(x.images || [x.image].filter(Boolean))]; verImagenes();
+          $('titulo').textContent = 'Editando';
+          $('nombre').value = x.nombre || ''; $('partes').value = x.partes ?? ''; $('orden').value = x.orden || ''; $('precio').value = x.precio || ''; $('descuento').value = x.descuento || ''; $('oferta').value = x.oferta || ''; $('fecha').value = x.date || '';
+          $('texto').value = x.descripcion || x.content || '';
+          $('form').scrollIntoView({ behavior: 'smooth' });
+        }
+        if (d.borrar && confirm('¿Eliminar definitivamente?')) {
+          const x = docs.find(i => i.id === d.borrar);
+          await db.collection(tab).doc(x.id).delete();
+          for (const ruta of x.images || []) if (String(ruta).startsWith('imagenes/subidas/')) await api({ accion: 'borrar', ruta });
+          limpiar(); await cargar();
+        }
+      } catch (err) { avisar(err); }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo | Blopa3dLab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="componentes.js"></script>
+  <link rel="stylesheet" href="estilos.css" />
+</head>
+<body class="bg-stone-50 text-stone-800">
+  <header class="cabecera">
+    <div class="cabecera-contenido">
+      <a href="index.html" class="logo-texto">
+        <span class="logo-degradado">Blopa3dLab</span>
+      </a>
+      <a href="index.html" class="enlace-volver">← Volver al inicio</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="catalogo-portada">
+      <div class="catalogo-intro">
+        <h1 class="catalogo-titulo">Nuestro <span class="font-semibold">catálogo</span></h1>
+        <p class="catalogo-descripcion">Descubre algunas de las piezas que podemos crear. Si buscas algo diferente, también podemos diseñarlo para ti.</p>
+      </div>
+    </section>
+
+    <section class="pb-24 md:pb-32">
+      <div class="contenedor">
+        <div class="rejilla-catalogo">
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Gato flexible.jpeg" alt="Gato flexible" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Gato flexible</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Pulpo flexible.jpeg" alt="Pulpo flexible" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Pulpo flexible</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/LLavero Luis.jpeg" alt="Llavero Luis" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Llavero Luis</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Llavero Pablo.jpeg" alt="Llavero Pablo" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Llavero Pablo</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Llavero indalo.jpeg" alt="Llavero indalo" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Llavero indalo</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Pendientes quimica.jpeg" alt="Pendientes quimica" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Pendientes quimica</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Pendientes árbol de la vida morado.jpeg" alt="Pendientes Árbol de la Vida Morado" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Pendientes Árbol de la Vida Morado</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Juego del calamar.jpeg" alt="Juego del calamar" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Juego del calamar</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Macetero.jpeg" alt="Macetero" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Macetero</h2></div>
+          </article>
+
+          <article class="tarjeta-producto">
+            <div class="producto-marco">
+              <img src="imagenes/Pendientes arbol de la vida azul.jpg" alt="Pendientes Árbol de la Vida Azul" class="producto-imagen" />
+            </div>
+            <div class="p-6"><h2 class="text-xl font-semibold">Pendientes Árbol de la Vida Azul</h2></div>
+          </article>
+
+        </div>
+
+        <div class="llamada">
+          <h2 class="llamada-titulo">¿No encuentras lo que buscas?</h2>
+          <p class="llamada-texto">Cuéntanos tu idea y estudiaremos cómo convertirla en una pieza hecha a medida.</p>
+          <a href="index.html#contacto" class="boton-presupuesto">Solicitar presupuesto</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie-catalogo">
+    <div class="pie-catalogo-texto">
+      <p>© 2026 Blopa3dLab. Todos los derechos reservados.</p>
+    </div>
+  </footer>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="productos.js"></script>
+  <script>
+    cargarCatalogo().then(productos => {
+      const rejilla = document.querySelector('.rejilla-catalogo');
+      rejilla.innerHTML = productos.map(p => `<article class="tarjeta-producto"><a href="producto.html?p=${encodeURIComponent(p.id)}" class="block">
+        <div class="producto-marco"><img src="${esc(p.images[0])}" alt="${esc(p.nombre)}" class="producto-imagen" /></div>
+        <div class="p-6"><h2 class="text-xl font-semibold">${esc(p.nombre)}</h2>${precioHtml(p)}</div></a></article>`).join('');
+    });
+  </script>
+</body>
+</html>

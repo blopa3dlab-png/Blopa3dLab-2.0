@@ -1,0 +1,16 @@
+/* Estilos base de todas las páginas */
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+/* Imagen única de cada post del blog */
+.post-image-container {
+  max-height: 400px;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .post-image-container {
+    max-height: 300px;
+  }
+}

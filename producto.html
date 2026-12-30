@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Producto | Blopa3dLab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="componentes.js"></script>
+  <link rel="stylesheet" href="estilos.css" />
+</head>
+<body class="bg-stone-50 text-stone-800">
+  <header class="cabecera">
+    <div class="cabecera-contenido">
+      <a href="index.html" class="logo-texto">
+        <span class="logo-degradado">Blopa3dLab</span>
+      </a>
+      <a href="index.html" class="enlace-volver">← Volver al catálogo</a>
+    </div>
+  </header>
+
+  <main class="container mx-auto px-6 py-10">
+    <p id="aviso" class="text-center text-stone-500">Cargando...</p>
+    <div id="ficha" class="grid lg:grid-cols-2 gap-10 hidden">
+      <div>
+        <img id="grande" alt="" class="w-full aspect-square object-contain bg-white rounded-3xl border border-stone-200">
+        <div id="minis" class="flex flex-wrap gap-3 mt-4"></div>
+      </div>
+      <div>
+        <h1 id="nombre" class="text-4xl font-semibold"></h1>
+        <div id="precio"></div>
+        <p id="descripcion" class="text-stone-600 mt-5 whitespace-pre-line"></p>
+        <p class="text-sm text-stone-400 mt-2">Material: PLA. Los colores en pantalla son orientativos.</p>
+        <div id="colores" class="space-y-6 mt-8"></div>
+        <form id="pedido" class="bg-white rounded-3xl border border-stone-200 p-6 mt-8 space-y-4">
+          <h2 class="text-2xl font-light">Comprar</h2>
+          <input name="nombre" placeholder="Nombre" required maxlength="80" class="w-full border border-stone-200 rounded-xl px-4 py-2">
+          <input name="correo" type="email" placeholder="Correo" required class="w-full border border-stone-200 rounded-xl px-4 py-2">
+          <label class="block text-sm">Cantidad<input name="cantidad" type="number" min="1" max="100" value="1" required class="w-full border border-stone-200 rounded-xl px-4 py-2"></label>
+          <label id="campoColor" class="block text-sm">Color<input name="color" readonly placeholder="Elige el color arriba" class="w-full border border-stone-200 bg-stone-50 rounded-xl px-4 py-2"></label>
+          <input name="web" tabindex="-1" autocomplete="off" class="hidden">
+          <label class="flex gap-2 text-sm"><input type="checkbox" required> Acepto que se usen mis datos para gestionar este pedido.</label>
+          <button class="w-full bg-amber-600 hover:bg-amber-700 text-white py-3 rounded-xl">Comprar</button>
+          <p id="estado" class="text-sm"></p>
+        </form>
+      </div>
+    </div>
+  </main>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="productos.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    let producto, partes = [], elegidos = [], agotados = [];
+    const form = $('pedido');
+
+    function pintarColores() {
+      elegidos = elegidos.map(c => agotados.includes(c) ? '' : c);
+      $('colores').innerHTML = partes.map((parte, i) => `<div><p class="font-medium mb-3">${esc(parte)}: <span class="text-stone-500">${esc(elegidos[i] || 'sin elegir')}</span></p>
+        <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">${COLORES.map(c => {
+          const sin = agotados.includes(c.nombre), si = elegidos[i] === c.nombre;
+          const brillo = c.nombre.startsWith('glitter') ? 'radial-gradient(#fff9 1px, transparent 1.5px) 0 0/7px 7px, ' : '';
+          return `<button type="button" data-i="${i}" data-c="${c.nombre}" ${sin ? 'disabled' : ''} aria-pressed="${si}" class="rounded-xl border-2 p-2 text-xs ${si ? 'border-amber-600 bg-amber-50' : 'border-stone-200'} ${sin ? 'bg-stone-200 text-stone-400 cursor-not-allowed' : 'bg-white'}">
+            <span class="block w-9 h-9 mx-auto rounded-full border border-stone-300 ${sin ? 'opacity-30 grayscale' : ''}" style="background:${brillo}${c.hex}"></span>
+            <span class="block mt-1">${c.nombre}</span><span class="block text-stone-400">${sin ? 'Agotado' : c.marca}</span></button>`;
+        }).join('')}</div></div>`).join('');
+      form.color.value = elegidos.every(Boolean) ? partes.map((p, i) => `${p}: ${elegidos[i]}`).join(', ') : '';
+    }
+
+    $('colores').onclick = e => {
+      const b = e.target.closest('[data-c]');
+      if (b) { elegidos[b.dataset.i] = b.dataset.c; pintarColores(); }
+    };
+    $('minis').onclick = e => { if (e.target.dataset.foto) $('grande').src = e.target.dataset.foto; };
+
+    cargarCatalogo().then(lista => {
+      const id = new URLSearchParams(location.search).get('p');
+      producto = lista.find(p => p.id === id || p.nombre === id);
+      if (!producto) { $('aviso').textContent = 'No hemos encontrado este producto.'; return; }
+      document.title = producto.nombre + ' | Blopa3dLab';
+      $('aviso').classList.add('hidden'); $('ficha').classList.remove('hidden');
+      $('nombre').textContent = producto.nombre;
+      $('precio').innerHTML = precioHtml(producto);
+      $('descripcion').textContent = producto.descripcion;
+      $('grande').src = producto.images[0]; $('grande').alt = producto.nombre;
+      $('minis').innerHTML = producto.images.length > 1 ? producto.images.map(f => `<img src="${esc(f)}" data-foto="${esc(f)}" class="w-20 h-20 object-cover rounded-xl border border-stone-200 cursor-pointer">`).join('') : '';
+      partes = producto.partes.split(',').map(x => x.trim()).filter(Boolean);
+      elegidos = partes.map(() => '');
+      $('campoColor').classList.toggle('hidden', !partes.length);
+      pintarColores();
+      firebase.firestore().collection('config').doc('colores').onSnapshot(d => { agotados = d.data()?.agotados || []; pintarColores(); });
+    });
+
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (partes.length && !form.color.value) { $('estado').textContent = 'Elige todos los colores antes de comprar.'; return; }
+      const boton = form.querySelector('button'), datos = new FormData(form);
+      datos.append('producto', producto.nombre);
+      const precio = (Number(producto.precio) || 0) * (1 - (Number(producto.descuento) || 0) / 100);
+      datos.append('precio', (precio ? euros(precio) : 'sin precio') + (producto.oferta ? ` (oferta ${producto.oferta})` : ''));
+      boton.disabled = true; $('estado').textContent = 'Enviando...';
+      try {
+        const r = await fetch('api/pedido.php', { method: 'POST', body: datos });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error);
+        form.reset(); elegidos = partes.map(() => ''); pintarColores();
+        $('estado').textContent = 'Pedido enviado. Te escribiremos para confirmarlo.';
+      } catch (err) { $('estado').textContent = 'No se pudo enviar. Inténtalo de nuevo más tarde.'; }
+      boton.disabled = false;
+    };
+  </script>
+</body>
+</html>
